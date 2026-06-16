@@ -11,6 +11,7 @@ const {
   highScore,
   highRecordMoment,
   currentRecordMoment,
+  isNewRecordSession,
   showNewRecordToast,
   canPerformAction,
   gatherWood,
@@ -21,7 +22,7 @@ const {
   getRecordSummary,
 } = useGame()
 
-const isNewRecord = computed(() => state.value.turn >= highScore.value && state.value.turn > 0)
+const isNewRecord = computed(() => isNewRecordSession.value && !state.value.isGameOver)
 </script>
 
 <template>
@@ -33,7 +34,7 @@ const isNewRecord = computed(() => state.value.turn >= highScore.value && state.
 
     <Transition name="toast">
       <div
-        v-if="showNewRecordToast && currentRecordMoment"
+        v-if="showNewRecordToast && currentRecordMoment && !state.isGameOver"
         class="fixed top-8 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-yellow-500 to-amber-500 text-gray-900 px-8 py-4 rounded-2xl shadow-2xl shadow-yellow-500/30"
       >
         <div class="text-center">

@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import type { GameState, LogEntry, RandomEvent, ActionType, ActionEffect, RecordMoment, RecordSummary } from '@/types/game'
 import { randomEvents } from '@/data/events'
 
@@ -38,9 +38,11 @@ export function useGame() {
   })
 
   const highScore = ref<number>(0)
+  const previousHighScore = ref<number>(0)
   const highRecordMoment = ref<RecordMoment | null>(null)
   const currentRecordMoment = ref<RecordMoment | null>(null)
   const keyMoments = ref<RecordMoment[]>([])
+  const isNewRecordSession = ref<boolean>(false)
   const showNewRecordToast = ref<boolean>(false)
   let logIdCounter = 0
   let lastMilestone = 0
@@ -52,6 +54,7 @@ export function useGame() {
       const saved = localStorage.getItem(STORAGE_KEY_HIGH_SCORE)
       if (saved) {
         highScore.value = parseInt(saved, 10) || 0
+        previousHighScore.value = highScore.value
       }
       const savedRecord = localStorage.getItem(STORAGE_KEY_HIGH_RECORD)
       if (savedRecord) {
@@ -59,6 +62,7 @@ export function useGame() {
       }
     } catch (e) {
       highScore.value = 0
+      previousHighScore.value = 0
       highRecordMoment.value = null
     }
   }
@@ -100,10 +104,6 @@ export function useGame() {
       return `第 ${milestone} 回合里程碑`
     }
     return null
-  }
-
-  function checkNewRecord(): boolean {
-    return state.value.turn > highScore.value && state.value.turn > 0
   }
 
   function addLog(text: string, type: LogEntry['type'] = 'action') {
@@ -187,9 +187,11 @@ export function useGame() {
       keyMoments.value.push(moment)
     }
 
-    if (checkNewRecord()) {
+    if (state.value.turn > highScore.value && !isNewRecordSession.value) {
       currentRecordMoment.value = moment
+      isNewRecordSession.value = true
       showNewRecordToast.value = true
+      saveHighScore()
       setTimeout(() => {
         showNewRecordToast.value = false
       }, 3000)
@@ -216,6 +218,7 @@ export function useGame() {
   }
 
   function restart() {
+    previousHighScore.value = highScore.value
     state.value = {
       health: 80,
       hunger: 30,
@@ -230,16 +233,16 @@ export function useGame() {
     lastMilestone = 0
     currentRecordMoment.value = null
     keyMoments.value = []
+    isNewRecordSession.value = false
     showNewRecordToast.value = false
     addLog('你醒来发现自己身处荒野中，需要想办法生存下去...', 'system')
   }
 
   function getRecordSummary(): RecordSummary {
-    const isNew = state.value.turn > 0 && state.value.turn >= highScore.value
     return {
-      isNewRecord: isNew,
+      isNewRecord: isNewRecordSession.value,
       finalTurn: state.value.turn,
-      previousHigh: highScore.value,
+      previousHigh: previousHighScore.value,
       recordMoment: currentRecordMoment.value,
       keyMoments: [...keyMoments.value],
     }
@@ -251,9 +254,11 @@ export function useGame() {
   return {
     state,
     highScore,
+    previousHighScore,
     highRecordMoment,
     currentRecordMoment,
     keyMoments,
+    isNewRecordSession,
     showNewRecordToast,
     canAct,
     canPerformAction,
@@ -263,6 +268,5 @@ export function useGame() {
     drink,
     restart,
     getRecordSummary,
-    checkNewRecord,
   }
 }
