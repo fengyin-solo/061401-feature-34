@@ -38,3 +38,24 @@ export interface ActionEffect {
   wood?: number
   stone?: number
 }
+
+export interface RecordMoment {
+  turn: number
+  health: number
+  hunger: number
+  thirst: number
+  wood: number
+  stone: number
+  action: string
+  eventText: string
+  eventType: 'good' | 'bad' | 'neutral'
+  milestone?: string
+}
+
+export interface RecordSummary {
+  isNewRecord: boolean
+  finalTurn: number
+  previousHigh: number
+  recordMoment: RecordMoment | null
+  keyMoments: RecordMoment[]
+}

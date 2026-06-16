@@ -1,9 +1,11 @@
 import { ref, computed, watch } from 'vue'
-import type { GameState, LogEntry, RandomEvent, ActionType, ActionEffect } from '@/types/game'
+import type { GameState, LogEntry, RandomEvent, ActionType, ActionEffect, RecordMoment, RecordSummary } from '@/types/game'
 import { randomEvents } from '@/data/events'
 
 const STORAGE_KEY_HIGH_SCORE = 'survival_game_high_score'
+const STORAGE_KEY_HIGH_RECORD = 'survival_game_high_record'
 const MAX_STAT = 100
+const MILESTONE_INTERVAL = 10
 
 const actionEffects: Record<ActionType, ActionEffect> = {
   gatherWood: {
@@ -36,7 +38,12 @@ export function useGame() {
   })
 
   const highScore = ref<number>(0)
+  const highRecordMoment = ref<RecordMoment | null>(null)
+  const currentRecordMoment = ref<RecordMoment | null>(null)
+  const keyMoments = ref<RecordMoment[]>([])
+  const showNewRecordToast = ref<boolean>(false)
   let logIdCounter = 0
+  let lastMilestone = 0
 
   const canAct = computed(() => !state.value.isGameOver)
 
@@ -46,8 +53,13 @@ export function useGame() {
       if (saved) {
         highScore.value = parseInt(saved, 10) || 0
       }
+      const savedRecord = localStorage.getItem(STORAGE_KEY_HIGH_RECORD)
+      if (savedRecord) {
+        highRecordMoment.value = JSON.parse(savedRecord)
+      }
     } catch (e) {
       highScore.value = 0
+      highRecordMoment.value = null
     }
   }
 
@@ -56,10 +68,42 @@ export function useGame() {
       highScore.value = state.value.turn
       try {
         localStorage.setItem(STORAGE_KEY_HIGH_SCORE, String(highScore.value))
+        if (currentRecordMoment.value) {
+          highRecordMoment.value = { ...currentRecordMoment.value }
+          localStorage.setItem(STORAGE_KEY_HIGH_RECORD, JSON.stringify(highRecordMoment.value))
+        }
       } catch (e) {
         // ignore
       }
     }
+  }
+
+  function createRecordMoment(action: string, event: RandomEvent, milestone?: string): RecordMoment {
+    return {
+      turn: state.value.turn,
+      health: state.value.health,
+      hunger: state.value.hunger,
+      thirst: state.value.thirst,
+      wood: state.value.wood,
+      stone: state.value.stone,
+      action,
+      eventText: event.text,
+      eventType: event.type,
+      milestone,
+    }
+  }
+
+  function checkMilestone(turn: number): string | null {
+    const milestone = Math.floor(turn / MILESTONE_INTERVAL) * MILESTONE_INTERVAL
+    if (milestone > lastMilestone && milestone > 0) {
+      lastMilestone = milestone
+      return `第 ${milestone} 回合里程碑`
+    }
+    return null
+  }
+
+  function checkNewRecord(): boolean {
+    return state.value.turn > highScore.value && state.value.turn > 0
   }
 
   function addLog(text: string, type: LogEntry['type'] = 'action') {
@@ -136,6 +180,22 @@ export function useGame() {
     const eventLogType = event.type === 'good' ? 'good' : event.type === 'bad' ? 'bad' : 'event'
     addLog(event.text, eventLogType)
 
+    const milestone = checkMilestone(state.value.turn)
+    const moment = createRecordMoment(actionNames[action], event, milestone || undefined)
+
+    if (milestone) {
+      keyMoments.value.push(moment)
+    }
+
+    if (checkNewRecord()) {
+      currentRecordMoment.value = moment
+      showNewRecordToast.value = true
+      setTimeout(() => {
+        showNewRecordToast.value = false
+      }, 3000)
+      addLog('🎉 打破了最高纪录！', 'good')
+    }
+
     checkGameOver()
   }
 
@@ -167,7 +227,22 @@ export function useGame() {
       logs: [],
     }
     logIdCounter = 0
+    lastMilestone = 0
+    currentRecordMoment.value = null
+    keyMoments.value = []
+    showNewRecordToast.value = false
     addLog('你醒来发现自己身处荒野中，需要想办法生存下去...', 'system')
+  }
+
+  function getRecordSummary(): RecordSummary {
+    const isNew = state.value.turn > 0 && state.value.turn >= highScore.value
+    return {
+      isNewRecord: isNew,
+      finalTurn: state.value.turn,
+      previousHigh: highScore.value,
+      recordMoment: currentRecordMoment.value,
+      keyMoments: [...keyMoments.value],
+    }
   }
 
   loadHighScore()
@@ -176,6 +251,10 @@ export function useGame() {
   return {
     state,
     highScore,
+    highRecordMoment,
+    currentRecordMoment,
+    keyMoments,
+    showNewRecordToast,
     canAct,
     canPerformAction,
     gatherWood,
@@ -183,5 +262,7 @@ export function useGame() {
     hunt,
     drink,
     restart,
+    getRecordSummary,
+    checkNewRecord,
   }
 }

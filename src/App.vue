@@ -6,7 +6,20 @@ import EventLog from '@/components/EventLog.vue'
 import GameOverModal from '@/components/GameOverModal.vue'
 import { useGame } from '@/composables/useGame'
 
-const { state, highScore, canPerformAction, gatherWood, gatherStone, hunt, drink, restart } = useGame()
+const {
+  state,
+  highScore,
+  highRecordMoment,
+  currentRecordMoment,
+  showNewRecordToast,
+  canPerformAction,
+  gatherWood,
+  gatherStone,
+  hunt,
+  drink,
+  restart,
+  getRecordSummary,
+} = useGame()
 
 const isNewRecord = computed(() => state.value.turn >= highScore.value && state.value.turn > 0)
 </script>
@@ -17,6 +30,19 @@ const isNewRecord = computed(() => state.value.turn >= highScore.value && state.
       <div class="absolute top-0 left-1/4 w-96 h-96 bg-green-900/10 rounded-full blur-3xl"></div>
       <div class="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-900/10 rounded-full blur-3xl"></div>
     </div>
+
+    <Transition name="toast">
+      <div
+        v-if="showNewRecordToast && currentRecordMoment"
+        class="fixed top-8 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-yellow-500 to-amber-500 text-gray-900 px-8 py-4 rounded-2xl shadow-2xl shadow-yellow-500/30"
+      >
+        <div class="text-center">
+          <div class="text-3xl mb-1">🏆</div>
+          <p class="font-bold text-xl">新纪录！第 {{ currentRecordMoment.turn }} 回合</p>
+          <p class="text-sm opacity-80">{{ currentRecordMoment.action }} · {{ currentRecordMoment.eventText }}</p>
+        </div>
+      </div>
+    </Transition>
 
     <div class="relative z-10 max-w-6xl mx-auto px-4 py-8">
       <header class="text-center mb-8">
@@ -31,9 +57,61 @@ const isNewRecord = computed(() => state.value.turn >= highScore.value && state.
           <span class="text-gray-400 text-sm">当前回合</span>
           <p class="text-2xl font-bold text-white tabular-nums">{{ state.turn }}</p>
         </div>
-        <div class="bg-game-card/80 backdrop-blur px-6 py-3 rounded-xl border border-game-border">
+        <div
+          class="bg-game-card/80 backdrop-blur px-6 py-3 rounded-xl border transition-all duration-300"
+          :class="isNewRecord ? 'border-yellow-500/50 shadow-lg shadow-yellow-500/10' : 'border-game-border'"
+        >
           <span class="text-gray-400 text-sm">最高纪录</span>
           <p class="text-2xl font-bold text-yellow-400 tabular-nums">🏆 {{ highScore }}</p>
+          <div v-if="highRecordMoment" class="text-xs text-gray-500 mt-1">
+            记录于「{{ highRecordMoment.action }}」回合
+          </div>
+        </div>
+      </div>
+
+      <div v-if="isNewRecord && currentRecordMoment" class="max-w-2xl mx-auto mb-8">
+        <div class="bg-gradient-to-r from-yellow-500/10 to-amber-500/10 border border-yellow-500/30 rounded-2xl p-5">
+          <div class="flex items-center gap-3 mb-3">
+            <span class="text-2xl">🌟</span>
+            <h3 class="text-lg font-bold text-yellow-400">正在创造新纪录！</h3>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+            <div class="bg-black/20 rounded-lg p-2 text-center">
+              <div class="text-xs text-gray-400">生命</div>
+              <div class="text-lg font-bold text-red-400">{{ currentRecordMoment.health }}</div>
+            </div>
+            <div class="bg-black/20 rounded-lg p-2 text-center">
+              <div class="text-xs text-gray-400">饥饿</div>
+              <div class="text-lg font-bold text-orange-400">{{ currentRecordMoment.hunger }}</div>
+            </div>
+            <div class="bg-black/20 rounded-lg p-2 text-center">
+              <div class="text-xs text-gray-400">口渴</div>
+              <div class="text-lg font-bold text-blue-400">{{ currentRecordMoment.thirst }}</div>
+            </div>
+            <div class="bg-black/20 rounded-lg p-2 text-center">
+              <div class="text-xs text-gray-400">木材</div>
+              <div class="text-lg font-bold text-amber-400">{{ currentRecordMoment.wood }}</div>
+            </div>
+            <div class="bg-black/20 rounded-lg p-2 text-center">
+              <div class="text-xs text-gray-400">石头</div>
+              <div class="text-lg font-bold text-gray-300">{{ currentRecordMoment.stone }}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-sm text-gray-300">
+            <span class="px-2 py-0.5 bg-green-500/20 text-green-400 rounded text-xs">
+              {{ currentRecordMoment.action }}
+            </span>
+            <span
+              class="px-2 py-0.5 rounded text-xs"
+              :class="{
+                'bg-green-500/20 text-green-400': currentRecordMoment.eventType === 'good',
+                'bg-red-500/20 text-red-400': currentRecordMoment.eventType === 'bad',
+                'bg-gray-500/20 text-gray-400': currentRecordMoment.eventType === 'neutral'
+              }"
+            >
+              {{ currentRecordMoment.eventText }}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -74,10 +152,21 @@ const isNewRecord = computed(() => state.value.turn >= highScore.value && state.
 
     <GameOverModal
       :show="state.isGameOver"
-      :final-turn="state.turn"
-      :high-score="highScore"
-      :is-new-record="isNewRecord"
+      :record-summary="getRecordSummary()"
       @restart="restart"
     />
   </div>
 </template>
+
+<style scoped>
+.toast-enter-active,
+.toast-leave-active {
+  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -20px) scale(0.9);
+}
+</style>
